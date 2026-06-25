@@ -202,12 +202,17 @@ class LockdownActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         // If someone manages to background us while lockdown is still active,
-        // re-launch the lockdown activity.
-        if (lockdownManager.isLockdownActive()) {
+        // re-launch the lockdown activity. Use SINGLE_TOP to avoid stacking
+        // multiple instances. Skip if we're finishing (e.g., from performUnlock).
+        if (!isFinishing && lockdownManager.isLockdownActive()) {
             val intent = Intent(this, LockdownActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
-            startActivity(intent)
+            try {
+                startActivity(intent)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to relaunch lockdown in onPause: ${e.message}")
+            }
         }
     }
 
