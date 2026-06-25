@@ -2,7 +2,6 @@ package com.screenguardian
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -19,13 +18,13 @@ import com.screenguardian.manager.AdminPasswordManager
 import com.screenguardian.manager.LockdownManager
 import com.screenguardian.manager.ScreenTimeManager
 import com.screenguardian.receiver.DeviceAdminReceiver
+import com.screenguardian.service.ScreenTimeService
 import com.screenguardian.ui.MainScreen
 import com.screenguardian.ui.hasUsageStatsPermission
 import com.screenguardian.ui.theme.ScreenGuardianTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * Main dashboard activity — setup, permissions, and monitoring.
@@ -53,6 +52,7 @@ class MainActivity : ComponentActivity() {
         lockdownManager = LockdownManager(this)
         adminPasswordManager = AdminPasswordManager(this)
         screenTimeManager = ScreenTimeManager(this)
+        ScreenTimeService.start(this)
 
         // If lockdown is active, immediately redirect to lockdown screen
         if (lockdownManager.isLockdownActive()) {

@@ -36,6 +36,10 @@
     <!-- POST_NOTIFICATIONS — Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- WRITE_SECURE_SETTINGS — for hiding nav bar via policy_control -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
     <application
         android:name=".ScreenGuardianApp"
         android:allowBackup="false"
@@ -86,6 +90,12 @@
         <!-- ═══════════════════════════════════════
              FOREGROUND SERVICE — runs for hours
         ══════════════════════════════════════════ -->
+        <service
+            android:name=".service.LockdownOverlayService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false" />
+
         <service
             android:name=".service.ScreenTimeService"
             android:enabled="true"

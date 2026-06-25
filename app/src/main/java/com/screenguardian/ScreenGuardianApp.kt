@@ -4,14 +4,12 @@ import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import com.screenguardian.service.ScreenTimeService
 import com.screenguardian.worker.DailyResetWorker
 
 /**
  * Application entry point. Creates notification channels, starts the persistent
- * tracking service, and schedules the daily midnight reset.
+ * tracking infrastructure, and schedules the daily midnight reset.
  */
 class ScreenGuardianApp : Application() {
 
@@ -19,14 +17,6 @@ class ScreenGuardianApp : Application() {
         super.onCreate()
 
         createNotificationChannels()
-
-        // Start tracking service — runs for hours as a foreground service
-        val serviceIntent = Intent(this, ScreenTimeService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
-        }
 
         // Schedule midnight reset
         DailyResetWorker.scheduleDailyReset(this)

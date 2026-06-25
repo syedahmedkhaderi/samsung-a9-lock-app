@@ -3,7 +3,6 @@ package com.screenguardian.receiver
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import com.screenguardian.Constants
 import com.screenguardian.LockdownActivity
@@ -29,13 +28,8 @@ class BootReceiver : BroadcastReceiver() {
                 Log.d(TAG, "Received: ${intent.action}")
 
                 // Always restart the tracking service
-                val serviceIntent = Intent(context, ScreenTimeService::class.java)
                 try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        context.startForegroundService(serviceIntent)
-                    } else {
-                        context.startService(serviceIntent)
-                    }
+                    ScreenTimeService.start(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to start service: ${e.message}")
                 }

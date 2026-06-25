@@ -124,6 +124,7 @@ class ScreenTimeService : Service() {
                     //    somehow escaped to another app, immediately re-launch.
                     if (lockdownManager.isLockdownActive()) {
                         withContext(Dispatchers.Main) {
+                            LockdownOverlayService.start(this@ScreenTimeService)
                             reassertLockdown()
                         }
                     }
@@ -257,6 +258,15 @@ class ScreenTimeService : Service() {
     override fun onBind(intent: Intent): IBinder? = null
 
     companion object {
+        fun start(context: Context) {
+            val serviceIntent = Intent(context, ScreenTimeService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
+        }
+
         private const val TAG = "ScreenTimeService"
         const val NOTIFICATION_ID = 1001
         const val CHANNEL_ID_TRACKING = "screen_guardian_tracking"

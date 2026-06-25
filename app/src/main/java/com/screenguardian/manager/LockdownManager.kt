@@ -9,6 +9,7 @@ import android.util.Log
 import com.screenguardian.Constants
 import com.screenguardian.LockdownActivity
 import com.screenguardian.receiver.DeviceAdminReceiver
+import com.screenguardian.service.LockdownOverlayService
 
 /**
  * Orchestrates the full lockdown / unlock sequence using
@@ -57,12 +58,21 @@ class LockdownManager(private val context: Context) {
         // 1. Persist lockdown state — survives reboots
         setLockdownActive(true)
 
-        // 2. Apply device owner restrictions if available
+        // 2. Hide system navigation bar at the OS level
+        // This uses Android's hidden policy_control setting which forces
+        // immersive mode for all apps, hiding the nav bar + status bar.
+        hideSystemNavigation()
+
+        // 3. Apply device owner restrictions if available
         if (isDeviceOwner) {
             applyDeviceOwnerRestrictions()
         }
 
-        // 3. Launch lockdown screen
+        // 4. Start the persistent overlay first so the user cannot escape
+        // to the launcher by unpinning the activity.
+        LockdownOverlayService.start(context)
+
+        // 5. Launch lockdown screen
         val intent = Intent(context, LockdownActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -85,6 +95,11 @@ class LockdownManager(private val context: Context) {
         Log.d(TAG, "EXITING LOCKDOWN")
 
         setLockdownActive(false)
+
+        // Restore system navigation bar
+        restoreSystemNavigation()
+
+        LockdownOverlayService.stop(context)
 
         if (isDeviceOwner) {
             removeDeviceOwnerRestrictions()
@@ -254,6 +269,51 @@ class LockdownManager(private val context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "DPM call error: ${e.message}")
         }
+    }
+
+    /**
+     * Hides the system navigation bar and status bar at the OS level.
+     * Uses Android's hidden policy_control setting, applied via shell command.
+     * This is the only reliable way to hide Samsung's TaskbarWindow navigation.
+     */
+    private fun hideSystemNavigation() {
+        try {
+            android.provider.Settings.Global.putString(
+                context.contentResolver,
+                "policy_control",
+                "immersive.full=*"
+            )
+            Log.d(TAG, "policy_control set to immersive.full=* (all apps)")
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot set policy_control: ${e.message}. Run: adb shell pm grant com.screenguardian android.permission.WRITE_SECURE_SETTINGS")
+        } catch (e: Exception) {
+            Log.w(TAG, "Cannot set policy_control: ${e.message}")
+        }
+    }
+
+    /**
+     * Restores the system navigation bar by clearing policy_control.
+     */
+    private fun restoreSystemNavigation() {
+        try {
+            android.provider.Settings.Global.putString(
+                context.contentResolver,
+                "policy_control",
+                ""
+            )
+        } catch (e: Exception) {
+            // Ignore
+        }
+
+        try {
+            val proc = Runtime.getRuntime().exec(
+                arrayOf("sh", "-c", "settings delete global policy_control")
+            )
+            proc.waitFor()
+        } catch (e: Exception) {
+            // Ignore
+        }
+        Log.d(TAG, "policy_control cleared — nav bar restored")
     }
 
     companion object {
