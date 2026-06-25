@@ -157,6 +157,7 @@ class LockdownActivity : ComponentActivity() {
     // ─────────────────────────────────────────────────────────────────────
 
     private var statusBarOverlay: android.view.View? = null
+    private var navBarOverlay: android.view.View? = null
 
     private fun setupStatusBarOverlay() {
         if (!android.provider.Settings.canDrawOverlays(this)) {
@@ -164,48 +165,74 @@ class LockdownActivity : ComponentActivity() {
             return
         }
 
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_SYSTEM_ERROR
+
         try {
-            val overlayView = android.view.View(this).apply {
-                setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                // Consume touch events so the system doesn't get them
-                setOnTouchListener { _, _ -> true }
+            // ── Top overlay: blocks notification shade pull-down ─────────
+            // Make it tall enough to cover the entire swipe zone
+            val topOverlay = android.view.View(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                setOnTouchListener { _, _ -> true } // swallow all touches
             }
 
-            val params = WindowManager.LayoutParams(
+            val topParams = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                dpToPx(24), // cover the status bar strip at the top
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                else
-                    @Suppress("DEPRECATION")
-                    WindowManager.LayoutParams.TYPE_SYSTEM_ERROR,
+                dpToPx(60), // tall enough to intercept the full swipe gesture
+                overlayType,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                android.graphics.PixelFormat.TRANSLUCENT
+                android.graphics.PixelFormat.OPAQUE
             ).apply {
                 gravity = android.view.Gravity.TOP
             }
 
-            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            wm.addView(overlayView, params)
-            statusBarOverlay = overlayView
-            Log.d(TAG, "Status bar overlay deployed")
+            wm.addView(topOverlay, topParams)
+            statusBarOverlay = topOverlay
+
+            // ── Bottom overlay: blocks navigation bar gestures ───────────
+            val bottomOverlay = android.view.View(this).apply {
+                setBackgroundColor(android.graphics.Color.BLACK)
+                setOnTouchListener { _, _ -> true }
+            }
+
+            val bottomParams = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                dpToPx(48), // cover the gesture navigation area
+                overlayType,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.OPAQUE
+            ).apply {
+                gravity = android.view.Gravity.BOTTOM
+            }
+
+            wm.addView(bottomOverlay, bottomParams)
+            navBarOverlay = bottomOverlay
+
+            Log.d(TAG, "Status bar + nav bar overlays deployed")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to create status bar overlay: ${e.message}")
+            Log.e(TAG, "Failed to create overlays: ${e.message}")
         }
     }
 
     private fun removeStatusBarOverlay() {
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         statusBarOverlay?.let {
-            try {
-                val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-                wm.removeView(it)
-            } catch (e: Exception) {
-                // Already removed
-            }
+            try { wm.removeView(it) } catch (e: Exception) { }
             statusBarOverlay = null
+        }
+        navBarOverlay?.let {
+            try { wm.removeView(it) } catch (e: Exception) { }
+            navBarOverlay = null
         }
     }
 
