@@ -1,0 +1,240 @@
+package com.screenguardian.manager
+
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.UserManager
+import android.util.Log
+import com.screenguardian.Constants
+import com.screenguardian.LockdownActivity
+import com.screenguardian.receiver.DeviceAdminReceiver
+
+/**
+ * Orchestrates the full lockdown / unlock sequence using
+ * [DevicePolicyManager].
+ *
+ * In Device Owner mode this applies hard restrictions: suspends Settings,
+ * disables camera, blocks installs/uninstalls, disables debugging, etc.
+ *
+ * In non-Device-Owner mode (Device Admin only) it degrades gracefully —
+ * the lockdown screen still launches and overlays, but OS-level blocks
+ * like Settings suspension are not possible.
+ */
+class LockdownManager(private val context: Context) {
+
+    private val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+    private val adminComponent = ComponentName(context, DeviceAdminReceiver::class.java)
+
+    val isDeviceOwner: Boolean
+        get() = try {
+            dpm.isDeviceOwnerApp(context.packageName)
+        } catch (e: Exception) {
+            false
+        }
+
+    val isDeviceAdmin: Boolean
+        get() = try {
+            dpm.isAdminActive(adminComponent)
+        } catch (e: Exception) {
+            false
+        }
+
+    val isLockTaskMode: Boolean
+        get() = try {
+            dpm.isLockTaskPermitted(context.packageName)
+        } catch (e: Exception) {
+            false
+        }
+
+    /**
+     * Full lockdown sequence — called when the time limit is reached.
+     */
+    fun enterLockdown() {
+        Log.w(TAG, "ENTERING LOCKDOWN")
+
+        // 1. Persist lockdown state — survives reboots
+        setLockdownActive(true)
+
+        // 2. Apply device owner restrictions if available
+        if (isDeviceOwner) {
+            applyDeviceOwnerRestrictions()
+        }
+
+        // 3. Launch lockdown screen
+        val intent = Intent(context, LockdownActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION
+            )
+        }
+        context.startActivity(intent)
+
+        // 4. Broadcast lockdown event for any listeners
+        context.sendBroadcast(Intent(Constants.ACTION_LOCKDOWN_TRIGGERED))
+    }
+
+    /**
+     * Unlock — called after admin PIN verified or midnight reset.
+     */
+    fun exitLockdown() {
+        Log.d(TAG, "EXITING LOCKDOWN")
+
+        setLockdownActive(false)
+
+        if (isDeviceOwner) {
+            removeDeviceOwnerRestrictions()
+        }
+
+        // Broadcast unlock event
+        context.sendBroadcast(Intent(Constants.ACTION_LOCKDOWN_EXITED))
+    }
+
+    fun isLockdownActive(): Boolean {
+        return context.getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
+            .getBoolean(Constants.KEY_LOCKDOWN_ACTIVE, false)
+    }
+
+    private fun setLockdownActive(active: Boolean) {
+        context.getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(Constants.KEY_LOCKDOWN_ACTIVE, active)
+            .apply()
+
+        if (active) {
+            context.getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(Constants.KEY_LOCKDOWN_ENTERED_AT, System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  Device Owner Restrictions
+    // ─────────────────────────────────────────────────────────────────────
+
+    private fun applyDeviceOwnerRestrictions() {
+        try {
+            // ── Block Settings apps ────────────────────────────────────
+            suspendPackage("com.android.settings", true)
+            suspendPackage("com.samsung.android.settings", true)
+
+            // ── Disable camera during lockdown ─────────────────────────
+            safeDpmCall { dpm.setCameraDisabled(adminComponent, true) }
+
+            // ── User restrictions — block key bypass vectors ───────────
+            val restrictions = listOf(
+                UserManager.DISALLOW_FACTORY_RESET,
+                UserManager.DISALLOW_ADD_USER,
+                UserManager.DISALLOW_REMOVE_USER,
+                UserManager.DISALLOW_DEBUGGING_FEATURES,
+                UserManager.DISALLOW_INSTALL_APPS,
+                UserManager.DISALLOW_UNINSTALL_APPS,
+                UserManager.DISALLOW_CONFIG_CREDENTIALS,
+                UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA,
+                UserManager.DISALLOW_SAFE_BOOT,
+                UserManager.DISALLOW_ADJUST_VOLUME,
+                UserManager.DISALLOW_CONFIG_WIFI,
+                UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS
+            )
+
+            for (restriction in restrictions) {
+                safeDpmCall { dpm.addUserRestriction(adminComponent, restriction) }
+            }
+
+            // ── Lock task whitelist — ONLY our app can run ─────────────
+            safeDpmCall {
+                dpm.setLockTaskPackages(adminComponent, arrayOf(context.packageName))
+            }
+
+            // ── Keyguard features ──────────────────────────────────────
+            safeDpmCall {
+                dpm.setKeyguardDisabledFeatures(
+                    adminComponent,
+                    DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_ALL
+                )
+            }
+
+            Log.d(TAG, "Device Owner restrictions applied")
+
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Failed to apply DPM restrictions: ${e.message}")
+        }
+    }
+
+    private fun removeDeviceOwnerRestrictions() {
+        try {
+            suspendPackage("com.android.settings", false)
+            suspendPackage("com.samsung.android.settings", false)
+            safeDpmCall { dpm.setCameraDisabled(adminComponent, false) }
+
+            // Clear restrictions that should reset daily — keep factory reset
+            // and safe boot blocked permanently for safety.
+            val clearable = listOf(
+                UserManager.DISALLOW_INSTALL_APPS,
+                UserManager.DISALLOW_UNINSTALL_APPS,
+                UserManager.DISALLOW_DEBUGGING_FEATURES,
+                UserManager.DISALLOW_ADJUST_VOLUME,
+                UserManager.DISALLOW_CONFIG_WIFI,
+                UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS
+            )
+
+            for (restriction in clearable) {
+                safeDpmCall { dpm.clearUserRestriction(adminComponent, restriction) }
+            }
+
+            safeDpmCall {
+                dpm.setKeyguardDisabledFeatures(
+                    adminComponent,
+                    DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_NONE
+                )
+            }
+
+            Log.d(TAG, "Device Owner restrictions removed")
+
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Failed to clear DPM restrictions: ${e.message}")
+        }
+    }
+
+    /**
+     * Suspends a package if the package exists on this device.
+     * Samsung One UI may use a different Settings package name.
+     */
+    private fun suspendPackage(packageName: String, suspend: Boolean) {
+        try {
+            val pm = context.packageManager
+            pm.getPackageInfo(packageName, 0) // throws if not installed
+
+            val packages = arrayOf(packageName)
+            val result = dpm.setPackageSuspended(adminComponent, packages, suspend)
+            // setPackageSuspended returns the set of packages that were NOT suspended
+            if (result.isNotEmpty()) {
+                Log.w(TAG, "Could not suspend: ${result.joinToString()}")
+            }
+        } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+            // Package not on this device — not an error
+        } catch (e: SecurityException) {
+            Log.e(TAG, "No permission to suspend $packageName: ${e.message}")
+        }
+    }
+
+    /**
+     * Wraps a DPM call in a try-catch so one failing restriction doesn't
+     * prevent the rest from applying.
+     */
+    private inline fun safeDpmCall(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: SecurityException) {
+            Log.w(TAG, "DPM call failed: ${e.message}")
+        } catch (e: Exception) {
+            Log.w(TAG, "DPM call error: ${e.message}")
+        }
+    }
+
+    companion object {
+        private const val TAG = "LockdownManager"
+    }
+}

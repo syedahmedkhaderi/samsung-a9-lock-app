@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenGuardian</string>
+    <string name="notification_channel_tracking">Screen Time Tracker</string>
+    <string name="notification_channel_lockdown">Lockdown Alerts</string>
+    <string name="tracking_notification_title">Screen Guardian Active</string>
+    <string name="tracking_notification_text">Monitoring screen time</string>
+    <string name="tracking_notification_text_locked">Tablet is locked</string>
+    <string name="lockdown_title">Time\'s up!</string>
+    <string name="lockdown_message">Screen time limit reached</string>
+    <string name="device_admin_description">Allows ScreenGuardian to enforce screen time limits and device lockdown.</string>
+    <string name="device_admin_label">ScreenGuardian Admin</string>
+</resources>
