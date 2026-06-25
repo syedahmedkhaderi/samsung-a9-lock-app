@@ -102,17 +102,15 @@ class LockdownManager(private val context: Context) {
     }
 
     private fun setLockdownActive(active: Boolean) {
-        context.getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
+        val editor = context.getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(Constants.KEY_LOCKDOWN_ACTIVE, active)
-            .apply()
 
         if (active) {
-            context.getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putLong(Constants.KEY_LOCKDOWN_ENTERED_AT, System.currentTimeMillis())
-                .apply()
+            editor.putLong(Constants.KEY_LOCKDOWN_ENTERED_AT, System.currentTimeMillis())
         }
+
+        editor.apply()
     }
 
     // ─────────────────────────────────────────────────────────────────────
