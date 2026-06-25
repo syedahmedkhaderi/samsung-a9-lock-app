@@ -105,9 +105,13 @@ class ScreenTimeService : Service() {
                     }
                     sendBroadcast(broadcastIntent)
 
-                    // Check if limit reached
+                    // Check if limit reached (skip during grace period)
+                    val prefs = getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
+                    val graceUntil = prefs.getLong(Constants.KEY_GRACE_UNTIL, 0L)
+                    val inGracePeriod = System.currentTimeMillis() < graceUntil
+
                     val lockdownManager = LockdownManager(this@ScreenTimeService)
-                    if (todayUsageSeconds >= limit) {
+                    if (todayUsageSeconds >= limit && !inGracePeriod) {
                         if (!lockdownManager.isLockdownActive()) {
                             Log.w(TAG, "LIMIT REACHED — entering lockdown")
                             withContext(Dispatchers.Main) {

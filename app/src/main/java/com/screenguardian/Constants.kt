@@ -41,6 +41,10 @@ object Constants {
     const val PIN_LOCKOUT_DURATION_MS = 60_000L // 1 minute lockout after 5 failures
     const val KEY_PIN_IS_DEFAULT = "pin_is_default" // true until parent changes PIN
 
+    // Grace period after parent unlock (prevents immediate re-lock)
+    const val KEY_GRACE_UNTIL = "grace_until"
+    const val GRACE_PERIOD_MS = 30 * 60 * 1000L // 30 minutes of extra time after parent unlock
+
     /**
      * Reads the currently configured time limit.
      */

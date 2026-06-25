@@ -65,7 +65,7 @@
         <activity
             android:name=".LockdownActivity"
             android:exported="false"
-            android:excludeFromRecents="false"
+            android:excludeFromRecents="true"
             android:launchMode="singleInstance"
             android:showOnLockScreen="true"
             android:theme="@style/Theme.ScreenGuardian.Lockdown"

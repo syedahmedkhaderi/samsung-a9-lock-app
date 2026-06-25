@@ -38,6 +38,12 @@ class DailyResetWorker(
             // 1. Reset the counter
             screenTimeManager.resetDailyCounter()
 
+            // Clear any grace period from a parent unlock
+            applicationContext.getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .remove(Constants.KEY_GRACE_UNTIL)
+                .apply()
+
             // 2. Exit lockdown if active
             if (lockdownManager.isLockdownActive()) {
                 lockdownManager.exitLockdown()

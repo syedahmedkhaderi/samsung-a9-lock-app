@@ -78,12 +78,19 @@ class MainActivity : ComponentActivity() {
                         limitSeconds = newLimit
                         Toast.makeText(this, "Limit updated", Toast.LENGTH_SHORT).show()
                     },
-                    onChangePin = { newPin ->
+                    onSetPin = { newPin ->
+                        // Auth already verified in the UI gate
                         if (adminPasswordManager.setPin(newPin)) {
                             Toast.makeText(this, "PIN changed", Toast.LENGTH_SHORT).show()
+                            isDefaultPin = false
+                            true
                         } else {
                             Toast.makeText(this, "Invalid PIN", Toast.LENGTH_SHORT).show()
+                            false
                         }
+                    },
+                    onVerifyPinForSettings = { pin ->
+                        adminPasswordManager.verify(pin)
                     },
                     onTestLockdown = {
                         lockdownManager.enterLockdown()

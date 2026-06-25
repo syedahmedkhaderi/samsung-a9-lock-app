@@ -19,7 +19,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.screenguardian.manager.AdminPasswordManager
 import com.screenguardian.manager.LockdownManager
-import com.screenguardian.manager.ScreenTimeManager
 import com.screenguardian.ui.LockdownScreen
 import com.screenguardian.ui.theme.ScreenGuardianTheme
 
@@ -148,16 +147,25 @@ class LockdownActivity : ComponentActivity() {
     }
 
     /**
-     * Unlocks the device:
+     * Unlocks the device after parent PIN verification:
      * 1. Exits kiosk mode
      * 2. Clears lockdown state
-     * 3. Resets the daily counter (so it doesn't immediately re-lock)
-     * 4. Finishes the activity
+     * 3. Finishes the activity
+     *
+     * NOTE: Does NOT reset the daily counter. The child has already used their
+     * full allocation. The counter resets at midnight via DailyResetWorker.
+     * If the parent needs more time, they can increase the daily limit.
      */
     private fun performUnlock() {
         exitKioskMode()
         lockdownManager.exitLockdown()
-        ScreenTimeManager(this).resetDailyCounter()
+
+        // Set a grace period so the service doesn't immediately re-lock
+        val prefs = getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putLong(Constants.KEY_GRACE_UNTIL, System.currentTimeMillis() + Constants.GRACE_PERIOD_MS)
+            .apply()
+
         finish()
     }
 

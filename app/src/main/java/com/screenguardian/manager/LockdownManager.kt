@@ -122,6 +122,7 @@ class LockdownManager(private val context: Context) {
             // ── Block Settings apps ────────────────────────────────────
             suspendPackage("com.android.settings", true)
             suspendPackage("com.samsung.android.settings", true)
+            suspendPackage("com.samsung.android.app.settings", true)
 
             // ── Disable camera during lockdown ─────────────────────────
             safeDpmCall { dpm.setCameraDisabled(adminComponent, true) }
@@ -139,7 +140,11 @@ class LockdownManager(private val context: Context) {
                 UserManager.DISALLOW_SAFE_BOOT,
                 UserManager.DISALLOW_ADJUST_VOLUME,
                 UserManager.DISALLOW_CONFIG_WIFI,
-                UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS
+                UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS,
+                UserManager.DISALLOW_CONFIG_DATE_TIME,    // prevent clock-change exploit
+                UserManager.DISALLOW_AIRPLANE_MODE,        // prevent network cutoff
+                UserManager.DISALLOW_CONFIG_TETHERING,     // prevent tethering bypass
+                UserManager.DISALLOW_CONFIG_VPN            // prevent VPN tricks
             )
 
             for (restriction in restrictions) {
@@ -170,17 +175,28 @@ class LockdownManager(private val context: Context) {
         try {
             suspendPackage("com.android.settings", false)
             suspendPackage("com.samsung.android.settings", false)
+            suspendPackage("com.samsung.android.app.settings", false)
             safeDpmCall { dpm.setCameraDisabled(adminComponent, false) }
 
-            // Clear restrictions that should reset daily — keep factory reset
-            // and safe boot blocked permanently for safety.
+            // Clear ALL restrictions applied during lockdown EXCEPT these
+            // permanent safety restrictions which stay on forever:
+            //   - DISALLOW_FACTORY_RESET
+            //   - DISALLOW_SAFE_BOOT
+            //   - DISALLOW_DEBUGGING_FEATURES (re-enabled by parent if needed)
             val clearable = listOf(
+                UserManager.DISALLOW_ADD_USER,
+                UserManager.DISALLOW_REMOVE_USER,
                 UserManager.DISALLOW_INSTALL_APPS,
                 UserManager.DISALLOW_UNINSTALL_APPS,
-                UserManager.DISALLOW_DEBUGGING_FEATURES,
+                UserManager.DISALLOW_CONFIG_CREDENTIALS,
+                UserManager.DISALLOW_MOUNT_PHYSICAL_MEDIA,
                 UserManager.DISALLOW_ADJUST_VOLUME,
                 UserManager.DISALLOW_CONFIG_WIFI,
-                UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS
+                UserManager.DISALLOW_CONFIG_MOBILE_NETWORKS,
+                UserManager.DISALLOW_CONFIG_DATE_TIME,
+                UserManager.DISALLOW_AIRPLANE_MODE,
+                UserManager.DISALLOW_CONFIG_TETHERING,
+                UserManager.DISALLOW_CONFIG_VPN
             )
 
             for (restriction in clearable) {

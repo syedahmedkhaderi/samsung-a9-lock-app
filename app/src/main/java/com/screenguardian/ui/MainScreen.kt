@@ -81,7 +81,8 @@ fun MainScreen(
     hasOverlayPermission: Boolean,
     isDefaultPin: Boolean = false,
     onSetTimeLimit: (Long) -> Unit,
-    onChangePin: (String) -> Unit,
+    onSetPin: (String) -> Boolean,
+    onVerifyPinForSettings: (String) -> Boolean,
     onTestLockdown: () -> Unit,
     onEnableDeviceAdmin: () -> Unit,
     onRequestUsageStats: () -> Unit,
@@ -170,7 +171,8 @@ fun MainScreen(
         SettingsCard(
             limitSeconds = limitSeconds,
             onSetTimeLimit = onSetTimeLimit,
-            onChangePin = onChangePin,
+            onSetPin = onSetPin,
+            onVerifyPinForSettings = onVerifyPinForSettings,
             onTestLockdown = onTestLockdown,
             isDeviceOwner = isDeviceOwner
         )
@@ -333,15 +335,19 @@ private fun PermissionRow(
 private fun SettingsCard(
     limitSeconds: Long,
     onSetTimeLimit: (Long) -> Unit,
-    onChangePin: (String) -> Unit,
+    onSetPin: (String) -> Boolean,
+    onVerifyPinForSettings: (String) -> Boolean,
     onTestLockdown: () -> Unit,
     isDeviceOwner: Boolean
 ) {
     var showLimitDialog by remember { mutableStateOf(false) }
     var showPinDialog by remember { mutableStateOf(false) }
+    var showAuthDialog by remember { mutableStateOf(false) }
     var showTestConfirm by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf("") } // "limit" or "pin"
 
     var limitInput by remember { mutableStateOf((limitSeconds / 3600).toString()) }
+    var authPinInput by remember { mutableStateOf("") }
     var pinInput by remember { mutableStateOf("") }
     var pinConfirmInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf("") }
@@ -362,7 +368,7 @@ private fun SettingsCard(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Time limit
+            // Time limit — requires PIN auth
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -372,14 +378,18 @@ private fun SettingsCard(
                     fontSize = 14.sp,
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedButton(onClick = { showLimitDialog = true }) {
+                OutlinedButton(onClick = {
+                    pendingAction = "limit"
+                    authPinInput = ""
+                    showAuthDialog = true
+                }) {
                     Text("Change")
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Change PIN
+            // Change PIN — requires current PIN auth
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -390,10 +400,9 @@ private fun SettingsCard(
                     modifier = Modifier.weight(1f)
                 )
                 OutlinedButton(onClick = {
-                    pinInput = ""
-                    pinConfirmInput = ""
-                    pinError = ""
-                    showPinDialog = true
+                    pendingAction = "pin"
+                    authPinInput = ""
+                    showAuthDialog = true
                 }) {
                     Text("Change PIN")
                 }
@@ -412,6 +421,70 @@ private fun SettingsCard(
                 Text("Test Lockdown (Parent Only)")
             }
         }
+    }
+
+    // Auth gate dialog — verify current PIN before changing settings
+    if (showAuthDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showAuthDialog = false
+                authPinInput = ""
+                pendingAction = ""
+            },
+            title = { Text("Verify PIN") },
+            text = {
+                Column {
+                    Text("Enter current PIN to continue:", fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = authPinInput,
+                        onValueChange = { if (it.length <= 8 && it.all { c -> c.isDigit() }) authPinInput = it },
+                        label = { Text("Current PIN") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val verified = onVerifyPinForSettings(authPinInput)
+                    if (verified) {
+                        showAuthDialog = false
+                        authPinInput = ""
+                        when (pendingAction) {
+                            "limit" -> {
+                                limitInput = (limitSeconds / 3600).toString()
+                                showLimitDialog = true
+                            }
+                            "pin" -> {
+                                pinInput = ""
+                                pinConfirmInput = ""
+                                pinError = ""
+                                showPinDialog = true
+                            }
+                        }
+                        pendingAction = ""
+                    } else {
+                        // Just clear — the verify call handled rate-limiting
+                        authPinInput = ""
+                        showAuthDialog = false
+                        pendingAction = ""
+                    }
+                }) {
+                    Text("Verify")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showAuthDialog = false
+                    authPinInput = ""
+                    pendingAction = ""
+                }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     // Time limit dialog
@@ -484,9 +557,8 @@ private fun SettingsCard(
                     when {
                         pinInput.length < 4 -> pinError = "PIN must be at least 4 digits"
                         pinInput != pinConfirmInput -> pinError = "PINs do not match"
-                        !pinInput.all { it.isDigit() } -> pinError = "PIN must be digits only"
                         else -> {
-                            onChangePin(pinInput)
+                            onSetPin(pinInput)
                             showPinDialog = false
                         }
                     }

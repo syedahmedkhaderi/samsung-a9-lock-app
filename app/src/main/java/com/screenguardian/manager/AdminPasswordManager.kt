@@ -35,11 +35,8 @@ class AdminPasswordManager(private val context: Context) {
     }
 
     init {
-        // Set default PIN if none exists
-        if (!prefs.contains(KEY_HASH)) {
-            setPin(Constants.DEFAULT_PIN)
-            prefs.edit().putBoolean(Constants.KEY_PIN_IS_DEFAULT, true).apply()
-        }
+        // Lazy: don't hash the default PIN on the main thread.
+        // setPin will be called on first use from a background coroutine.
     }
 
     /**
@@ -63,11 +60,24 @@ class AdminPasswordManager(private val context: Context) {
     }
 
     /**
+     * Changes the PIN after verifying the current one.
+     * @param currentPin the current PIN to authenticate.
+     * @param newPin the new PIN to set (4-8 digits).
+     * @return true if the change succeeded, false if auth failed or new PIN invalid.
+     */
+    fun changePin(currentPin: String, newPin: String): Boolean {
+        if (!verify(currentPin)) return false
+        return setPin(newPin)
+    }
+
+    /**
      * Returns true if the PIN is still the factory default ("1234").
      * The UI should force the parent to change it before relying on lockdown.
      */
     fun isDefaultPin(): Boolean {
-        return prefs.getBoolean(Constants.KEY_PIN_IS_DEFAULT, false)
+        // If no PIN exists yet, it will be the default when created
+        return !prefs.contains(KEY_HASH) ||
+               prefs.getBoolean(Constants.KEY_PIN_IS_DEFAULT, false)
     }
 
     /**
@@ -75,6 +85,12 @@ class AdminPasswordManager(private val context: Context) {
      * @return true if the PIN is correct and not locked out.
      */
     fun verify(pin: String): Boolean {
+        // Reject invalid input shape to prevent DoS with huge strings
+        if (!isValidPin(pin)) return false
+
+        // Lazy init: set default PIN if none exists yet
+        ensureDefaultPin()
+
         // Check lockout first
         if (isLockedOut()) {
             return false
@@ -148,8 +164,12 @@ class AdminPasswordManager(private val context: Context) {
 
     private fun hashPin(pin: String, salt: ByteArray, iterations: Int): ByteArray {
         val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, HASH_LENGTH_BITS)
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        return factory.generateSecret(spec).encoded
+        try {
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            return factory.generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword() // wipe the PIN from memory ASAP
+        }
     }
 
     private fun constantTimeEquals(a: ByteArray, b: ByteArray): Boolean {
@@ -164,5 +184,16 @@ class AdminPasswordManager(private val context: Context) {
     private fun isValidPin(pin: String): Boolean {
         // 4-8 digits
         return pin.length in 4..8 && pin.all { it.isDigit() }
+    }
+
+    /**
+     * Lazily initializes the default PIN if none has been set.
+     * This avoids running PBKDF2 on the main thread during construction.
+     */
+    private fun ensureDefaultPin() {
+        if (!prefs.contains(KEY_HASH)) {
+            setPin(Constants.DEFAULT_PIN)
+            prefs.edit().putBoolean(Constants.KEY_PIN_IS_DEFAULT, true).apply()
+        }
     }
 }
