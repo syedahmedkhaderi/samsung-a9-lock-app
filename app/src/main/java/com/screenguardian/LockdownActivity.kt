@@ -71,8 +71,14 @@ class LockdownActivity : ComponentActivity() {
             keyguardManager.requestDismissKeyguard(this, null)
         }
 
-        // ── Immersive sticky UI ────────────────────────────────────────
+        // ── Immersive sticky UI — hide nav bar and status bar permanently ─
         applyImmersiveMode()
+        immersiveHandler.post(immersiveRunnable)
+
+        // ── Overlay window to block notification pull-down ───────────────
+        // Adds a tiny transparent overlay at the very top of the screen that
+        // intercepts the swipe-down gesture before it reaches the system.
+        setupStatusBarOverlay()
 
         // ── Block back button completely ────────────────────────────────
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -117,11 +123,94 @@ class LockdownActivity : ComponentActivity() {
     }
 
     private fun applyImmersiveMode() {
-        // Use modern WindowInsetsControllerCompat (deprecation-clean on all API levels)
+        // Hide ALL system bars (status bar + navigation bar) permanently
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.hide(WindowInsetsCompat.Type.systemBars())
+        // BEHAVIOR_DEFAULT: system bars are NEVER shown on swipe
+        // (BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE allows transient reveal — we don't want that)
         controller.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+
+        // Additional window flags to prevent status bar expansion
+        @Suppress("DEPRECATION")
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+    }
+
+    /**
+     * Continuously re-applies immersive mode. Called on a timer because Android
+     * sometimes temporarily restores the system bars (e.g. after a dialog
+     * dismisses or an orientation change). This ensures they are immediately
+     * hidden again.
+     */
+    private val immersiveHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val immersiveRunnable = object : Runnable {
+        override fun run() {
+            if (!isFinishing) {
+                applyImmersiveMode()
+                immersiveHandler.postDelayed(this, 500) // re-hide every 500ms
+            }
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    //  Status bar overlay — blocks notification shade pull-down
+    // ─────────────────────────────────────────────────────────────────────
+
+    private var statusBarOverlay: android.view.View? = null
+
+    private fun setupStatusBarOverlay() {
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Log.w(TAG, "No SYSTEM_ALERT_WINDOW permission — cannot block notification shade")
+            return
+        }
+
+        try {
+            val overlayView = android.view.View(this).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                // Consume touch events so the system doesn't get them
+                setOnTouchListener { _, _ -> true }
+            }
+
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                dpToPx(24), // cover the status bar strip at the top
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                else
+                    @Suppress("DEPRECATION")
+                    WindowManager.LayoutParams.TYPE_SYSTEM_ERROR,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = android.view.Gravity.TOP
+            }
+
+            val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            wm.addView(overlayView, params)
+            statusBarOverlay = overlayView
+            Log.d(TAG, "Status bar overlay deployed")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to create status bar overlay: ${e.message}")
+        }
+    }
+
+    private fun removeStatusBarOverlay() {
+        statusBarOverlay?.let {
+            try {
+                val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                wm.removeView(it)
+            } catch (e: Exception) {
+                // Already removed
+            }
+            statusBarOverlay = null
+        }
+    }
+
+    private fun dpToPx(dp: Int): Int {
+        return (dp * resources.displayMetrics.density).toInt()
     }
 
     private fun enterKioskMode() {
@@ -225,6 +314,8 @@ class LockdownActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        immersiveHandler.removeCallbacks(immersiveRunnable)
+        removeStatusBarOverlay()
         try {
             unregisterReceiver(midnightResetReceiver)
         } catch (e: Exception) {

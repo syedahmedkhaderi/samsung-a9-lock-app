@@ -24,7 +24,7 @@ object Constants {
 
     // Defaults
     const val DEFAULT_TIME_LIMIT_SECONDS = 7200L // 2 hours
-    const val DEFAULT_PIN = "1234" // MUST be changed during setup
+    const val DEFAULT_PIN = "33557993" // CHANGE THIS before deploying
 
     // Broadcast actions
     const val ACTION_TIME_UPDATE = "com.screenguardian.TIME_UPDATE"

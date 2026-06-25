@@ -134,7 +134,7 @@ fun MainScreen(
                     Spacer(modifier = Modifier.size(12.dp))
                     Column {
                         Text(
-                            "PIN is still '1234'!",
+                            "PIN is still the default!",
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFFF4444),
                             fontSize = 14.sp
@@ -583,7 +583,7 @@ private fun SettingsCard(
                 Text(
                     "This will immediately lock the tablet. " +
                     "You can unlock with the parent PIN (tap the lock icon 5 times).\n\n" +
-                    "Default PIN is 1234 if you haven't changed it."
+                    "Default PIN is the one you set during setup."
                 )
             },
             confirmButton = {
