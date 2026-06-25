@@ -35,14 +35,16 @@ class AdminPasswordManager(private val context: Context) {
     }
 
     init {
-        // Set default PIN if none exists — but flag it so the UI can force a change
+        // Set default PIN if none exists
         if (!prefs.contains(KEY_HASH)) {
             setPin(Constants.DEFAULT_PIN)
+            prefs.edit().putBoolean(Constants.KEY_PIN_IS_DEFAULT, true).apply()
         }
     }
 
     /**
      * Sets a new PIN. Accepts 4-8 digits only.
+     * Clears the "is default" flag when a non-default PIN is set.
      * @return true if the PIN was accepted, false if validation failed.
      */
     fun setPin(pin: String): Boolean {
@@ -55,8 +57,17 @@ class AdminPasswordManager(private val context: Context) {
             .putString(KEY_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
             .putString(KEY_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
             .putInt(KEY_ITERATIONS, PBKDF2_ITERATIONS)
+            .putBoolean(Constants.KEY_PIN_IS_DEFAULT, pin == Constants.DEFAULT_PIN)
             .apply()
         return true
+    }
+
+    /**
+     * Returns true if the PIN is still the factory default ("1234").
+     * The UI should force the parent to change it before relying on lockdown.
+     */
+    fun isDefaultPin(): Boolean {
+        return prefs.getBoolean(Constants.KEY_PIN_IS_DEFAULT, false)
     }
 
     /**

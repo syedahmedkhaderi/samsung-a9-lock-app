@@ -71,8 +71,10 @@ class LockdownManager(private val context: Context) {
         }
         context.startActivity(intent)
 
-        // 4. Broadcast lockdown event for any listeners
-        context.sendBroadcast(Intent(Constants.ACTION_LOCKDOWN_TRIGGERED))
+        // 4. Broadcast lockdown event for any listeners (package-restricted)
+        context.sendBroadcast(
+            Intent(Constants.ACTION_LOCKDOWN_TRIGGERED).setPackage(context.packageName)
+        )
     }
 
     /**
@@ -87,8 +89,10 @@ class LockdownManager(private val context: Context) {
             removeDeviceOwnerRestrictions()
         }
 
-        // Broadcast unlock event
-        context.sendBroadcast(Intent(Constants.ACTION_LOCKDOWN_EXITED))
+        // Broadcast unlock event (package-restricted)
+        context.sendBroadcast(
+            Intent(Constants.ACTION_LOCKDOWN_EXITED).setPackage(context.packageName)
+        )
     }
 
     fun isLockdownActive(): Boolean {

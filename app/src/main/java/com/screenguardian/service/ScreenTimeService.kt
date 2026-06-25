@@ -96,10 +96,12 @@ class ScreenTimeService : Service() {
                     // Update notification
                     updateNotification(todayUsageSeconds, limit)
 
-                    // Broadcast to UI
+                    // Broadcast to UI — use setPackage so only our app receives it
+                    // (prevents other apps from sniffing or spoofing our broadcasts)
                     val broadcastIntent = Intent(Constants.ACTION_TIME_UPDATE).apply {
                         putExtra(Constants.EXTRA_ELAPSED_SECONDS, todayUsageSeconds)
                         putExtra(Constants.EXTRA_LIMIT_SECONDS, limit)
+                        setPackage(packageName)
                     }
                     sendBroadcast(broadcastIntent)
 

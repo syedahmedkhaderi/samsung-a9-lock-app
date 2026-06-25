@@ -1,6 +1,5 @@
 package com.screenguardian
 
-import android.app.Activity
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -14,10 +13,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import com.screenguardian.manager.AdminPasswordManager
 import com.screenguardian.manager.LockdownManager
 import com.screenguardian.manager.ScreenTimeManager
@@ -50,7 +45,7 @@ class LockdownActivity : ComponentActivity() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == Constants.ACTION_MIDNIGHT_RESET) {
                 Log.d(TAG, "Midnight reset received — finishing lockdown")
-                performUnlock(skipPinVerify = true)
+                performUnlock()
             }
         }
     }
@@ -98,10 +93,6 @@ class LockdownActivity : ComponentActivity() {
         }
 
         setContent {
-            var lockoutRemaining by androidx.compose.runtime.remember {
-                mutableLongStateOf(0L)
-            }
-
             ScreenGuardianTheme(darkTheme = true) {
                 LockdownScreen(
                     onVerifyPin = { pin ->
@@ -110,7 +101,7 @@ class LockdownActivity : ComponentActivity() {
                         } else {
                             val correct = adminPasswordManager.verify(pin)
                             if (correct) {
-                                performUnlock(skipPinVerify = true)
+                                performUnlock()
                                 true
                             } else {
                                 false
@@ -167,7 +158,7 @@ class LockdownActivity : ComponentActivity() {
      * 3. Resets the daily counter (so it doesn't immediately re-lock)
      * 4. Finishes the activity
      */
-    private fun performUnlock(skipPinVerify: Boolean = false) {
+    private fun performUnlock() {
         exitKioskMode()
         lockdownManager.exitLockdown()
         ScreenTimeManager(this).resetDailyCounter()

@@ -53,6 +53,15 @@ class MainActivity : ComponentActivity() {
         adminPasswordManager = AdminPasswordManager(this)
         screenTimeManager = ScreenTimeManager(this)
 
+        // If lockdown is active, immediately redirect to lockdown screen
+        if (lockdownManager.isLockdownActive()) {
+            val intent = Intent(this, LockdownActivity::class.java)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            startActivity(intent)
+            finish()
+            return
+        }
+
         setContent {
             ScreenGuardianTheme {
                 MainScreen(
@@ -98,6 +107,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Redirect to lockdown if active (e.g., triggered while dashboard was open)
+        if (lockdownManager.isLockdownActive()) {
+            val intent = Intent(this, LockdownActivity::class.java)
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            startActivity(intent)
+            finish()
+            return
+        }
         refreshStatus()
         startPolling()
     }

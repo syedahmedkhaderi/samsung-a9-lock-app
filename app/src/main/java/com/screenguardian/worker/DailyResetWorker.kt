@@ -44,7 +44,11 @@ class DailyResetWorker(
                 Log.d(TAG, "Lockdown exited by daily reset")
 
                 // Notify the LockdownActivity (if running) to finish itself
-                applicationContext.sendBroadcast(Intent(Constants.ACTION_MIDNIGHT_RESET))
+                // Package-restricted to prevent spoofing by other apps
+                applicationContext.sendBroadcast(
+                    Intent(Constants.ACTION_MIDNIGHT_RESET)
+                        .setPackage(applicationContext.packageName)
+                )
             }
 
             // 3. Re-schedule for next midnight
