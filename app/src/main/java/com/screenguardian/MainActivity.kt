@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var isDeviceAdmin by mutableStateOf(false)
     private var hasUsageStats by mutableStateOf(false)
     private var hasOverlayPermission by mutableStateOf(false)
+    private var isDefaultPin by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,6 +72,7 @@ class MainActivity : ComponentActivity() {
                     isDeviceAdmin = isDeviceAdmin,
                     hasUsageStats = hasUsageStats,
                     hasOverlayPermission = hasOverlayPermission,
+                    isDefaultPin = isDefaultPin,
                     onSetTimeLimit = { newLimit ->
                         Constants.setTimeLimitSeconds(this, newLimit)
                         limitSeconds = newLimit
@@ -149,6 +151,7 @@ class MainActivity : ComponentActivity() {
             isDeviceAdmin = lockdownManager.isDeviceAdmin
             hasUsageStats = hasUsageStatsPermission(this@MainActivity)
             hasOverlayPermission = AndroidSettings.canDrawOverlays(this@MainActivity)
+            isDefaultPin = adminPasswordManager.isDefaultPin()
         }
     }
 

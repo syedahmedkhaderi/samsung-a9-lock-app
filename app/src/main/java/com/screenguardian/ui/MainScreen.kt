@@ -79,6 +79,7 @@ fun MainScreen(
     isDeviceAdmin: Boolean,
     hasUsageStats: Boolean,
     hasOverlayPermission: Boolean,
+    isDefaultPin: Boolean = false,
     onSetTimeLimit: (Long) -> Unit,
     onChangePin: (String) -> Unit,
     onTestLockdown: () -> Unit,
@@ -107,6 +108,45 @@ fun MainScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 24.dp)
         )
+
+        // ── Default PIN warning banner ───────────────────────────────
+        if (isDefaultPin) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFFF4444).copy(alpha = 0.15f)
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFFF4444),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.size(12.dp))
+                    Column {
+                        Text(
+                            "PIN is still '1234'!",
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFF4444),
+                            fontSize = 14.sp
+                        )
+                        Text(
+                            "Change it in Settings before giving tablet to your child.",
+                            fontSize = 12.sp,
+                            color = Color(0xFFFF8888)
+                        )
+                    }
+                }
+            }
+        }
 
         // ── Usage progress card ──────────────────────────────────────
         UsageCard(usageSeconds, limitSeconds)
@@ -496,6 +536,7 @@ private fun SettingsCard(
  * Settings UI. This permission is not a normal runtime permission — it must
  * be granted via the "Usage Access" screen.
  */
+@Suppress("DEPRECATION")
 fun hasUsageStatsPermission(context: Context): Boolean {
     val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
     val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -505,6 +546,7 @@ fun hasUsageStatsPermission(context: Context): Boolean {
             context.packageName
         )
     } else {
+        // checkOpNoThrow is deprecated on Q+ but the only option below Q
         appOps.checkOpNoThrow(
             AppOpsManager.OPSTR_GET_USAGE_STATS,
             Process.myUid(),
