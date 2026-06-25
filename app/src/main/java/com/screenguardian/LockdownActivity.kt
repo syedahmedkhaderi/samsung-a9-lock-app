@@ -13,6 +13,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -84,13 +85,11 @@ class LockdownActivity : ComponentActivity() {
         // ── Enter kiosk mode (lock task) ────────────────────────────────
         enterKioskMode()
 
-        // ── Register for midnight reset ────────────────────────────────
+        // ── Register for midnight reset (NOT_EXPORTED — internal broadcast) ─
         val filter = IntentFilter(Constants.ACTION_MIDNIGHT_RESET)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(midnightResetReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(midnightResetReceiver, filter)
-        }
+        ContextCompat.registerReceiver(
+            this, midnightResetReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         setContent {
             ScreenGuardianTheme(darkTheme = true) {
