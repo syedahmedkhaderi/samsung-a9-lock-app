@@ -75,6 +75,7 @@ class ScreenTimeService : Service() {
             return
         }
 
+        // Main tracking loop — polls usage stats and triggers lockdown
         trackingJob = serviceScope.launch {
             while (isActive) {
                 try {
@@ -83,7 +84,7 @@ class ScreenTimeService : Service() {
                         safeAcquireWakeLock()
                     }
 
-                    // Handle stale day — if we booted on a new day, reset the counter
+                    // Handle stale day
                     if (Constants.isStaleDay(this@ScreenTimeService)) {
                         Log.d(TAG, "New day detected, resetting counter")
                         screenTimeManager.resetDailyCounter()
@@ -93,11 +94,8 @@ class ScreenTimeService : Service() {
                     val todayUsageSeconds = screenTimeManager.getTodayUsageSeconds()
                     Log.d(TAG, "Today usage: ${todayUsageSeconds}s / limit: ${limit}s")
 
-                    // Update notification
                     updateNotification(todayUsageSeconds, limit)
 
-                    // Broadcast to UI — use setPackage so only our app receives it
-                    // (prevents other apps from sniffing or spoofing our broadcasts)
                     val broadcastIntent = Intent(Constants.ACTION_TIME_UPDATE).apply {
                         putExtra(Constants.EXTRA_ELAPSED_SECONDS, todayUsageSeconds)
                         putExtra(Constants.EXTRA_LIMIT_SECONDS, limit)
@@ -105,12 +103,13 @@ class ScreenTimeService : Service() {
                     }
                     sendBroadcast(broadcastIntent)
 
-                    // Check if limit reached (skip during grace period)
                     val prefs = getSharedPreferences(Constants.PREF_NAME, Context.MODE_PRIVATE)
                     val graceUntil = prefs.getLong(Constants.KEY_GRACE_UNTIL, 0L)
                     val inGracePeriod = System.currentTimeMillis() < graceUntil
 
                     val lockdownManager = LockdownManager(this@ScreenTimeService)
+
+                    // ── Trigger lockdown when limit reached ──
                     if (todayUsageSeconds >= limit && !inGracePeriod) {
                         if (!lockdownManager.isLockdownActive()) {
                             Log.w(TAG, "LIMIT REACHED — entering lockdown")
@@ -120,13 +119,54 @@ class ScreenTimeService : Service() {
                         }
                     }
 
-                    delay(POLL_INTERVAL_MS)
+                    // ── Guard mode: when lockdown is active, continuously verify
+                    //    the lockdown activity is in the foreground. If the user
+                    //    somehow escaped to another app, immediately re-launch.
+                    if (lockdownManager.isLockdownActive()) {
+                        withContext(Dispatchers.Main) {
+                            reassertLockdown()
+                        }
+                    }
+
+                    // Poll faster during lockdown for tighter containment
+                    val interval = if (lockdownManager.isLockdownActive()) 1000L else POLL_INTERVAL_MS
+                    delay(interval)
 
                 } catch (e: Exception) {
                     Log.e(TAG, "Tracking error: ${e.message}")
                     delay(ERROR_BACKOFF_MS)
                 }
             }
+        }
+    }
+
+    /**
+     * Checks if our LockdownActivity is the foreground app. If not, immediately
+     * re-launches it. This runs on the main thread during the polling loop
+     * when lockdown is active.
+     */
+    private fun reassertLockdown() {
+        try {
+            // Check if LockdownActivity is in the foreground by checking the
+            // usage stats for the current foreground app
+            val usageStats = getSystemService(Context.USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+            val now = System.currentTimeMillis()
+            val stats = usageStats.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_BEST, now - 5000, now)
+            val foregroundPackage = stats?.maxByOrNull { it.lastTimeUsed }?.packageName
+
+            if (foregroundPackage != null && foregroundPackage != packageName) {
+                Log.w(TAG, "REASSERT: Foreground is $foregroundPackage — re-launching lockdown")
+                val intent = Intent(this, LockdownActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                }
+                startActivity(intent)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Reassert check failed: ${e.message}")
         }
     }
 
