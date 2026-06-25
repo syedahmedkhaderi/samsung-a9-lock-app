@@ -42,7 +42,8 @@ class LockdownManager(private val context: Context) {
 
     val isLockTaskMode: Boolean
         get() = try {
-            dpm.isLockTaskPermitted(context.packageName)
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            am.lockTaskModeState != android.app.ActivityManager.LOCK_TASK_MODE_NONE
         } catch (e: Exception) {
             false
         }

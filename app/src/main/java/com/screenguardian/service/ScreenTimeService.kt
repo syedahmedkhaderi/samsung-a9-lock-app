@@ -193,7 +193,10 @@ class ScreenTimeService : Service() {
             wakeLock.release()
         }
 
-        // Restart self — defense in depth against being killed
+        // Restart self — defense in depth against being killed.
+        // On Android 12+, starting a FGS from background is restricted, but this
+        // path is primarily hit when the system kills the service (not the user),
+        // which allows a brief exemption window. We wrap in try-catch regardless.
         val restartIntent = Intent(this, ScreenTimeService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -203,6 +206,7 @@ class ScreenTimeService : Service() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to restart service in onDestroy: ${e.message}")
+            // Fall back: START_STICKY will cause the system to recreate the service
         }
     }
 
