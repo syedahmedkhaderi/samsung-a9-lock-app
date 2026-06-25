@@ -208,8 +208,9 @@ class LockdownManager(private val context: Context) {
             pm.getPackageInfo(packageName, 0) // throws if not installed
 
             val packages = arrayOf(packageName)
-            val result = dpm.setPackageSuspended(adminComponent, packages, suspend)
-            // setPackageSuspended returns the set of packages that were NOT suspended
+            // DevicePolicyManager.setPackagesSuspended (plural) — API 24+
+            val result = dpm.setPackagesSuspended(adminComponent, packages, suspend)
+            // setPackagesSuspended returns the set of packages that were NOT suspended
             if (result.isNotEmpty()) {
                 Log.w(TAG, "Could not suspend: ${result.joinToString()}")
             }
@@ -217,6 +218,8 @@ class LockdownManager(private val context: Context) {
             // Package not on this device — not an error
         } catch (e: SecurityException) {
             Log.e(TAG, "No permission to suspend $packageName: ${e.message}")
+        } catch (e: NoSuchMethodError) {
+            Log.w(TAG, "setPackagesSuspended not available on this API level")
         }
     }
 
